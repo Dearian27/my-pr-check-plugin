@@ -1,4 +1,4 @@
-const STORAGE_KEY = "githubUsername";
+const STORAGE_KEY = window.MyPrMergeGuard.storageKey;
 
 function normalizeUsername(value) {
   return (value || "").trim().replace(/^@/, "");

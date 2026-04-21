@@ -1,5 +1,5 @@
-const STORAGE_KEY = "githubUsername";
-const BANNER_ID = "my-pr-merge-guard-banner";
+const STORAGE_KEY = window.MyPrMergeGuard.storageKey;
+const NOTICE_ID = "my-pr-merge-guard-notice";
 const BUTTON_FLAG = "myPrMergeGuardStyled";
 const MERGE_LABELS = [
   "merge pull request",
@@ -11,6 +11,9 @@ const MERGE_LABELS = [
 ];
 
 let currentUsername = "";
+let observer;
+let scheduled = false;
+let lastStateKey = "";
 
 function normalizeUsername(value) {
   return (value || "").trim().replace(/^@/, "").toLowerCase();
@@ -66,40 +69,53 @@ function findMergeButtons() {
   });
 }
 
-function ensureBanner(container, isOwnPr, prAuthor) {
-  let banner = document.getElementById(BANNER_ID);
+function getNoticeContainer(button) {
+  return (
+    button.closest(".bgColor-muted.borderColor-muted") ||
+    button.closest(".merge-pr") ||
+    button.closest("form") ||
+    button.parentElement
+  );
+}
+
+function ensureNotice(container, isOwnPr, prAuthor) {
+  let notice = document.getElementById(NOTICE_ID);
 
   if (!container) {
-    banner?.remove();
+    notice?.remove();
     return;
   }
 
-  if (!banner) {
-    banner = document.createElement("div");
-    banner.id = BANNER_ID;
-    container.prepend(banner);
+  if (!notice) {
+    notice = document.createElement("div");
+    notice.id = NOTICE_ID;
+    container.append(notice);
   }
 
-  if (!currentUsername) {
-    banner.className = "my-pr-merge-guard-banner my-pr-merge-guard-banner--missing";
-    banner.textContent = "Set your GitHub username in the extension options to enable PR merge warnings.";
-    return;
+  const nextClass = !currentUsername
+    ? "my-pr-merge-guard-notice my-pr-merge-guard-notice--missing"
+    : !prAuthor
+      ? "my-pr-merge-guard-notice my-pr-merge-guard-notice--missing"
+      : isOwnPr
+        ? "my-pr-merge-guard-notice my-pr-merge-guard-notice--safe"
+        : "my-pr-merge-guard-notice my-pr-merge-guard-notice--warning";
+  const nextText = !currentUsername
+    ? "Set your GitHub username from the extension popup to enable merge warnings."
+    : !prAuthor
+      ? "Merge Guard could not detect the PR author on this page."
+      : isOwnPr
+        ? `Your PR: @${prAuthor}`
+        : `Not your PR: @${prAuthor} (you are @${currentUsername})`;
+
+  if (notice.className !== nextClass) {
+    notice.className = nextClass;
   }
 
-  if (!prAuthor) {
-    banner.className = "my-pr-merge-guard-banner my-pr-merge-guard-banner--missing";
-    banner.textContent = "Merge Guard could not detect the PR author on this page.";
-    return;
+  if (notice.textContent !== nextText) {
+    notice.textContent = nextText;
   }
 
-  if (isOwnPr) {
-    banner.className = "my-pr-merge-guard-banner my-pr-merge-guard-banner--safe";
-    banner.textContent = `This PR is yours (@${prAuthor}).`;
-    return;
-  }
-
-  banner.className = "my-pr-merge-guard-banner my-pr-merge-guard-banner--warning";
-  banner.textContent = `Careful: this PR belongs to @${prAuthor}, not @${currentUsername}.`;
+  notice.dataset.ownerState = isOwnPr ? "own" : "other";
 }
 
 function styleButton(button, isOwnPr, prAuthor) {
@@ -107,49 +123,109 @@ function styleButton(button, isOwnPr, prAuthor) {
     button.dataset.originalLabel = button.textContent?.trim() || button.value || "Merge";
   }
 
+  const originalLabel = button.dataset.originalLabel;
+  const label = isOwnPr
+    ? `${originalLabel} (your PR)`
+    : `Not your PR: ${originalLabel}${prAuthor ? ` (@${prAuthor})` : ""}`;
+
   button.dataset[BUTTON_FLAG] = "true";
+  button.dataset.ownerState = isOwnPr ? "own" : "other";
   button.classList.add("my-pr-merge-guard-button");
   button.classList.toggle("my-pr-merge-guard-button--warning", !isOwnPr);
   button.classList.toggle("my-pr-merge-guard-button--safe", isOwnPr);
 
-  const originalLabel = button.dataset.originalLabel;
-  const label = isOwnPr
-    ? `${originalLabel} (your PR)`
-    : `Not your PR: ${originalLabel} (@${prAuthor})`;
-
-  if (button.tagName === "INPUT") {
-    button.value = label;
-  } else {
-    button.textContent = label;
+  if (button.getAttribute("title") !== label) {
+    button.setAttribute("title", label);
   }
+
+  if (button.getAttribute("aria-label") !== label) {
+    button.setAttribute("aria-label", label);
+  }
+}
+
+function buildStateKey(mergeButtons, isOwnPr, prAuthor) {
+  const buttonSignature = mergeButtons
+    .map((button) => button.dataset.originalLabel || button.textContent?.trim() || "")
+    .join("|");
+
+  return [currentUsername, prAuthor, isOwnPr ? "own" : "other", mergeButtons.length, buttonSignature].join("::");
 }
 
 function updateUi() {
   const mergeButtons = findMergeButtons();
   if (!mergeButtons.length) {
-    ensureBanner(null, false, "");
+    lastStateKey = "";
+    ensureNotice(null, false, "");
     return;
   }
 
   const prAuthor = getPrAuthor();
   const isOwnPr = Boolean(currentUsername) && currentUsername === prAuthor;
-  const mergeContainer =
-    mergeButtons[0].closest(".merge-pr, .discussion-timeline-actions, form, .Box") ||
-    mergeButtons[0].parentElement;
+  const nextStateKey = buildStateKey(mergeButtons, isOwnPr, prAuthor);
+  const noticeContainer = getNoticeContainer(mergeButtons[0]);
 
-  ensureBanner(mergeContainer, isOwnPr, prAuthor);
+  if (nextStateKey === lastStateKey && document.getElementById(NOTICE_ID)) {
+    return;
+  }
+
+  lastStateKey = nextStateKey;
+  ensureNotice(noticeContainer, isOwnPr, prAuthor);
 
   for (const button of mergeButtons) {
     styleButton(button, isOwnPr, prAuthor);
   }
 }
 
+function scheduleUpdate() {
+  if (scheduled) {
+    return;
+  }
+
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+
+    if (observer) {
+      observer.disconnect();
+    }
+
+    try {
+      updateUi();
+    } finally {
+      observer?.observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+    }
+  });
+}
+
 async function initialize() {
   currentUsername = await readStoredUsername();
-  updateUi();
+  scheduleUpdate();
 
-  const observer = new MutationObserver(() => {
-    updateUi();
+  observer = new MutationObserver((mutations) => {
+    const hasRelevantChange = mutations.some((mutation) => {
+      if (mutation.type !== "childList") {
+        return false;
+      }
+
+      return [...mutation.addedNodes, ...mutation.removedNodes].some((node) => {
+        if (!(node instanceof Element)) {
+          return false;
+        }
+
+        if (node.id === NOTICE_ID || node.closest?.(`#${NOTICE_ID}`)) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+
+    if (hasRelevantChange) {
+      scheduleUpdate();
+    }
   });
 
   observer.observe(document.body, {
@@ -164,7 +240,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 
   currentUsername = normalizeUsername(changes[STORAGE_KEY].newValue);
-  updateUi();
+  lastStateKey = "";
+  scheduleUpdate();
 });
 
 initialize();

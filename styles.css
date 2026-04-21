@@ -1,41 +1,32 @@
-.my-pr-merge-guard-banner {
-  margin-bottom: 12px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
+.my-pr-merge-guard-notice {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  flex-basis: 100%;
 }
 
-.my-pr-merge-guard-banner--safe {
-  border: 1px solid rgba(31, 136, 61, 0.35);
-  background: rgba(31, 136, 61, 0.1);
-  color: #1f6f43;
+.my-pr-merge-guard-notice--safe {
+  color: #1a7f37;
 }
 
-.my-pr-merge-guard-banner--warning {
-  border: 1px solid rgba(209, 36, 47, 0.35);
-  background: rgba(209, 36, 47, 0.1);
-  color: #9a1f28;
+.my-pr-merge-guard-notice--warning {
+  color: #cf222e;
 }
 
-.my-pr-merge-guard-banner--missing {
-  border: 1px solid rgba(154, 103, 0, 0.35);
-  background: rgba(191, 135, 0, 0.12);
-  color: #7d5b00;
+.my-pr-merge-guard-notice--missing {
+  color: #9a6700;
 }
 
 .my-pr-merge-guard-button {
-  transition: box-shadow 120ms ease, background-color 120ms ease, border-color 120ms ease;
+  transition: box-shadow 120ms ease, border-color 120ms ease;
 }
 
 .my-pr-merge-guard-button--safe {
-  box-shadow: 0 0 0 3px rgba(31, 136, 61, 0.15);
+  box-shadow: inset 0 0 0 1px rgba(26, 127, 55, 0.45);
 }
 
 .my-pr-merge-guard-button--warning {
   border-color: #cf222e !important;
-  background: #cf222e !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 0 4px rgba(209, 36, 47, 0.25);
+  box-shadow: 0 0 0 3px rgba(207, 34, 46, 0.18);
 }

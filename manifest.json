@@ -15,6 +15,7 @@
         "https://github.com/*/*/pull/*"
       ],
       "js": [
+        "common.js",
         "content.js"
       ],
       "css": [
@@ -23,5 +24,9 @@
       "run_at": "document_idle"
     }
   ],
-  "options_page": "options.html"
+  "options_page": "options.html",
+  "action": {
+    "default_title": "My PR Merge Guard",
+    "default_popup": "popup.html"
+  }
 }
